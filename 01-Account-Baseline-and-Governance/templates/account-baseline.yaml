@@ -1,0 +1,128 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  Project 01 - Account baseline: ForceMFA policy, Admins group,
+  IAM Access Analyzer and a monthly cost budget with email alerts.
+
+Parameters:
+  AlertEmail:
+    Type: String
+    Description: Email address for budget alerts
+    AllowedPattern: "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+  MonthlyBudgetUSD:
+    Type: Number
+    Default: 10
+    MinValue: 1
+    Description: Monthly cost budget in USD
+  EnableAccessAnalyzer:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Set to true only on the AWS Paid plan (the account analyzer is not available on the Free plan)
+
+Conditions:
+  CreateAnalyzer: !Equals [!Ref EnableAccessAnalyzer, "true"]
+
+Resources:
+  ForceMFAPolicy:
+    Type: AWS::IAM::ManagedPolicy
+    Properties:
+      ManagedPolicyName: ForceMFA-CFN
+      Description: Deny all actions except MFA self-setup until signed in with MFA
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: AllowViewAccountInfo
+            Effect: Allow
+            Action:
+              - iam:GetAccountPasswordPolicy
+              - iam:ListVirtualMFADevices
+            Resource: "*"
+          - Sid: AllowManageOwnPasswords
+            Effect: Allow
+            Action:
+              - iam:ChangePassword
+              - iam:GetUser
+            Resource: "arn:aws:iam::*:user/${aws:username}"
+          - Sid: AllowManageOwnVirtualMFADevice
+            Effect: Allow
+            Action:
+              - iam:CreateVirtualMFADevice
+            Resource: "arn:aws:iam::*:mfa/*"
+          - Sid: AllowManageOwnUserMFA
+            Effect: Allow
+            Action:
+              - iam:DeactivateMFADevice
+              - iam:EnableMFADevice
+              - iam:GetMFADevice
+              - iam:ListMFADevices
+              - iam:ResyncMFADevice
+            Resource: "arn:aws:iam::*:user/${aws:username}"
+          - Sid: DenyAllExceptListedIfNoMFA
+            Effect: Deny
+            NotAction:
+              - iam:CreateVirtualMFADevice
+              - iam:EnableMFADevice
+              - iam:GetUser
+              - iam:GetMFADevice
+              - iam:ListMFADevices
+              - iam:ListVirtualMFADevices
+              - iam:ResyncMFADevice
+              - iam:ChangePassword
+              - iam:GetAccountPasswordPolicy
+              - sts:GetSessionToken
+            Resource: "*"
+            Condition:
+              BoolIfExists:
+                aws:MultiFactorAuthPresent: "false"
+
+  AdminsGroup:
+    Type: AWS::IAM::Group
+    Properties:
+      GroupName: Admins-CFN
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/AdministratorAccess
+        - !Ref ForceMFAPolicy
+
+  AccountAnalyzer:
+    Type: AWS::AccessAnalyzer::Analyzer
+    Condition: CreateAnalyzer
+    Properties:
+      AnalyzerName: account-analyzer-cfn
+      Type: ACCOUNT
+
+  MonthlyBudget:
+    Type: AWS::Budgets::Budget
+    Properties:
+      Budget:
+        BudgetName: lab-monthly-budget-cfn
+        BudgetType: COST
+        TimeUnit: MONTHLY
+        BudgetLimit:
+          Amount: !Ref MonthlyBudgetUSD
+          Unit: USD
+      NotificationsWithSubscribers:
+        - Notification:
+            NotificationType: ACTUAL
+            ComparisonOperator: GREATER_THAN
+            Threshold: 80
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+        - Notification:
+            NotificationType: FORECASTED
+            ComparisonOperator: GREATER_THAN
+            Threshold: 100
+            ThresholdType: PERCENTAGE
+          Subscribers:
+            - SubscriptionType: EMAIL
+              Address: !Ref AlertEmail
+
+Outputs:
+  ForceMFAPolicyArn:
+    Value: !Ref ForceMFAPolicy
+  AdminsGroupName:
+    Value: !Ref AdminsGroup
+  AnalyzerArn:
+    Condition: CreateAnalyzer
+    Value: !GetAtt AccountAnalyzer.Arn
