@@ -32,7 +32,7 @@ are joined over IPsec + BGP and secured end to end, with one SIEM watching every
 
 | # | Project | Key services | Status |
 |---|---|---|---|
-| 01 | [Account Baseline & Governance](./01-Account-Baseline-and-Governance) | IAM, Budgets, Access Analyzer validation, S3 BPA, EBS encryption | ✅ Complete |
+| 01 | [Account Baseline & Governance](./01-Account-Baseline-and-Governance) | IAM, Budgets, Access Analyzer validation, S3 BPA, EBS encryption | 🟡 Scripts ready, not yet run |
 | 02 | [Secure Multi-AZ VPC](./02-Secure-Multi-AZ-VPC) | VPC, NAT instance, NACL, SG, Flow Logs, endpoints | 🔲 Planned |
 | 03 | [Highly Available Web Tier](./03-Highly-Available-Web-Tier) | EC2, Launch Template, ALB, Auto Scaling | 🔲 Planned |
 | 04 | [Resilient Data Tier](./04-Resilient-Data-Tier) | RDS Multi-AZ, S3, AWS Backup | 🔲 Planned |
